@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CFD Mesh Visualizer </title>
+  <style>
+    :root{
+      --bg:#0b0f14;
+      --panel:#121a26;
+      --card:#162233;
+      --muted:#a8b9cc;
+      --accent:#4dd2ff;
+      --accent-2:#7fffd4;
+      --glass: rgba(255,255,255,0.05);
+      --glow: 0 8px 24px rgba(77,210,255,0.15);
+    }
+    html,body{height:100%;margin:0;font-family:Inter,Segoe UI,Helvetica,Arial;background:linear-gradient(180deg,var(--bg),#07111d);color:#eaf6ff}
+    .app{display:grid;grid-template-columns:360px 1fr;gap:18px;height:100vh;padding:18px}
+    .panel{background:var(--card);border-radius:14px;padding:16px;box-shadow:var(--glow);overflow:auto}
+    .titlebig{font-weight:700;color:var(--accent);font-size:20px;margin-bottom:4px}
+    .sub{color:var(--muted);font-size:13px;margin-bottom:12px}
+    .madeby{color:yellow;font-size:13px;font-weight:600;margin-top:10px}
+    h2.patch{font-size:18px;color:var(--accent-2);margin:8px 0;text-align:center;background:rgba(77,210,255,0.1);padding:6px 10px;border-radius:20px;display:inline-block}
+    .canvas-wrap{position:relative;border-radius:12px;overflow:hidden;margin-top:10px}
+    canvas{display:block;width:100%;height:100%;background:linear-gradient(180deg, rgba(2,12,20,0.7), rgba(0,0,0,0.8));}
+    .legend{position:absolute;right:14px;top:14px;background:var(--glass);backdrop-filter:blur(6px);padding:10px;border-radius:10px;font-size:12px}
+    .explain{margin-top:12px;padding:12px;background:var(--glass);border-radius:10px;font-size:14px;color:var(--muted);line-height:1.5}
+    .footer{margin-top:14px;text-align:center;font-size:13px;color:yellow;font-weight:600}
+    .controls label{display:block;margin:8px 0 4px;color:var(--muted);font-size:13px}
+    input[type=range],select{width:100%}
+    .btn{background:transparent;border:1px solid rgba(255,255,255,0.08);padding:7px 12px;border-radius:10px;color:var(--muted);cursor:pointer;transition:all .2s;margin:3px 0}
+    .btn:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(0,0,0,0.5)}
+    .btn.primary{background:linear-gradient(90deg,var(--accent),#9bf0ff);color:#022;border:none}
+    .metrics{margin-top:10px;font-size:13px;color:var(--muted)}
+    .metrics span{display:block;margin-top:4px}
+    .outputs{margin-top:12px;padding:12px;background:rgba(255,255,255,0.03);border-radius:10px;font-size:14px;line-height:1.6}
+    .outputs strong{color:var(--accent)}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Control Panel -->
+    <div class="panel">
+      <div class="titlebig">CFD Mesh Visualizer</div>
+      <div class="sub">Interactive educational CFD mesh refinement tool</div>
+
+      <div class="controls">
+        <label>Geometry</label>
+        <select id="geometry">
+          <option value="circle">Circle (Pipe)</option>
+          <option value="airfoil">Airfoil</option>
+          <option value="rect">Rectangle (Channel)</option>
+          <option value="poly">Polygon</option>
+        </select>
+
+        <label>Base Mesh Size</label>
+        <input type="range" id="meshSlider" min="6" max="100" value="20">
+
+        <label>Refinement Levels</label>
+        <input type="range" id="levelsSlider" min="0" max="6" value="2">
+
+        <label>Flow Speed</label>
+        <input type="range" id="flowSlider" min="1" max="10" value="5">
+
+        <label>Actions</label>
+        <button id="animateBtn" class="btn primary">Animate Refinement</button>
+        <button id="splitBtn" class="btn">Toggle Split View</button>
+        <button id="resetBtn" class="btn">Reset Mesh</button>
+      </div>
+
+      <div class="metrics">
+        <span id="cells">Cells: 0</span>
+        <span id="accuracy">Accuracy: 0%</span>
+      </div>
+
+      <div class="outputs">
+        <strong>Simulation Outputs:</strong><br>
+        <span id="drag">Drag Force: 0 N</span><br>
+        <span id="eff">Efficiency: 0%</span><br>
+        <span id="deflect">Flow Deflection: 0°</span>
+      </div>
+
+      
+    </div>
+
+    <!-- Canvas Panel -->
+    <div class="panel">
+      <h2 class="patch">Simulation Domain</h2>
+      <div class="canvas-wrap">
+        <canvas id="c"></canvas>
+        <div class="legend">
+          Legend:<br>
+          Blue = mesh cells<br>
+          Cyan = refined near boundary<br>
+          White arrows = flow
+        </div>
+      </div>
+      <div class="explain">
+        <strong>What this diagram shows:</strong><br>
+        The domain (circle, airfoil, rectangle, or polygon) is divided into tiny cells, called a <em>mesh</em>. 
+        Near the edges of the shape, the mesh becomes finer, because that’s where the fluid’s speed and pressure change the most. 
+        Flow arrows show how the fluid moves through the domain. <br><br>
+
+        <strong>Why it matters:</strong><br>
+        This method helps engineers calculate important results such as drag force, efficiency, and flow direction. 
+        Instead of building costly prototypes, they use CFD to <em>predict performance, save time, and improve designs</em>. <br><br>
+
+        <strong>How its works:</strong>
+        <ul>
+          <li><b>Domain creation:</b> Define the region (circle, airfoil, etc.) where the fluid flows.</li>
+          <li><b>Mesh generation:</b> Break the region into small cells; finer mesh = higher accuracy.</li>
+          <li><b>Boundary refinement:</b> Near walls and sharp edges, smaller cells capture critical flow details.</li>
+          <li><b>Flow simulation:</b> Arrows or streamlines show velocity and pressure inside the mesh.</li>
+          <li><b>Result analysis:</b> From the simulation, engineers extract drag, lift, and pressure to improve designs.</li>
+        </ul>
+      </div>
+      <div class="footer"> Made by Bilal Waseem</div>
+    </div>
+  </div>
+
+  <script>
+    const canvas=document.getElementById('c'), ctx=canvas.getContext('2d');
+    let DPR=window.devicePixelRatio||1, width, height;
+    let meshN=20, levels=2, flowSpeed=5, geometry="circle", splitView=false;
+    let arrows=[];
+
+    function resize(){
+      width=canvas.clientWidth; height=canvas.clientHeight;
+      canvas.width=Math.floor(width*DPR); canvas.height=Math.floor(height*DPR);
+      ctx.setTransform(DPR,0,0,DPR,0,0);
+      resetArrows();
+      draw();
+    }
+    window.addEventListener('resize',resize);
+
+    function resetArrows(){
+      arrows=[];
+      for(let i=0;i<40;i++){
+        arrows.push({x:Math.random()*width,y:Math.random()*height,dx:1,dy:0});
+      }
+    }
+
+    function drawGeometry(){
+      ctx.beginPath();
+      ctx.lineWidth=2;
+      ctx.strokeStyle="cyan";
+      if(geometry==="circle"){
+        ctx.arc(width/2,height/2,Math.min(width,height)/4,0,2*Math.PI);
+      } else if(geometry==="rect"){
+        ctx.rect(width/4,height/4,width/2,height/2);
+      } else if(geometry==="airfoil"){
+        let cx=width/2, cy=height/2, lw=width/2, lh=height/4;
+        ctx.moveTo(cx-lw/2,cy);
+        ctx.quadraticCurveTo(cx,cy-lh,cx+lw/2,cy);
+        ctx.quadraticCurveTo(cx,cy+lh,cx-lw/2,cy);
+      } else if(geometry==="poly"){
+        ctx.moveTo(width/2-60,height/2-40);
+        ctx.lineTo(width/2+80,height/2-40);
+        ctx.lineTo(width/2+40,height/2+50);
+        ctx.lineTo(width/2-80,height/2+50);
+        ctx.closePath();
+      }
+      ctx.stroke();
+    }
+
+    function buildMesh(){
+      ctx.clearRect(0,0,width,height);
+      ctx.strokeStyle="rgba(77,210,255,0.5)";
+      let cellCount=0;
+      for(let i=0;i<meshN;i++){
+        for(let j=0;j<meshN;j++){
+          const x=i*(width/meshN), y=j*(height/meshN);
+          ctx.strokeRect(x,y,width/meshN,height/meshN);
+          cellCount++;
+        }
+      }
+      // refinement near geometry
+      ctx.save();
+      ctx.clip();
+      drawGeometry();
+      ctx.strokeStyle="rgba(127,255,212,0.7)";
+      for(let l=0;l<levels;l++){
+        for(let i=0;i<meshN*(l+1)/2;i++){
+          for(let j=0;j<meshN*(l+1)/2;j++){
+            const x=i*(width/(meshN*(l+1)/2)), y=j*(height/(meshN*(l+1)/2));
+            ctx.strokeRect(x,y,width/(meshN*(l+1)/2),height/(meshN*(l+1)/2));
+            cellCount++;
+          }
+        }
+      }
+      ctx.restore();
+      drawGeometry();
+      updateMetrics(cellCount);
+    }
+
+    function updateMetrics(cells){
+      document.getElementById("cells").textContent="Cells: "+cells;
+      let acc=Math.min(100,Math.round(cells/5));
+      document.getElementById("accuracy").textContent="Accuracy: "+acc+"%";
+
+      // CFD simplified outputs
+      let drag = Math.round(flowSpeed * (100/acc + 5));
+      let eff = Math.max(10, 100 - Math.round(drag/5));
+      let deflect = Math.round(flowSpeed*2 + (geometry==="airfoil"?15:5));
+
+      document.getElementById("drag").textContent="Drag Force: "+drag+" N";
+      document.getElementById("eff").textContent="Efficiency: "+eff+"%";
+      document.getElementById("deflect").textContent="Flow Deflection: "+deflect+"°";
+    }
+
+    function animateFlow(){
+      arrows.forEach(a=>{
+        a.x+=flowSpeed;
+        if(a.x>width) a.x=0;
+        ctx.beginPath();
+        ctx.moveTo(a.x,a.y);
+        ctx.lineTo(a.x-10,a.y);
+        ctx.strokeStyle="white";
+        ctx.lineWidth=1;
+        ctx.stroke();
+      });
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,width,height);
+      buildMesh();
+      animateFlow();
+      requestAnimationFrame(draw);
+    }
+
+    document.getElementById('meshSlider').addEventListener('input',e=>{
+      meshN=parseInt(e.target.value);
+    });
+    document.getElementById('levelsSlider').addEventListener('input',e=>{
+      levels=parseInt(e.target.value);
+    });
+    document.getElementById('flowSlider').addEventListener('input',e=>{
+      flowSpeed=parseInt(e.target.value);
+    });
+    document.getElementById('geometry').addEventListener('change',e=>{
+      geometry=e.target.value;
+    });
+    document.getElementById('animateBtn').addEventListener('click',()=>{
+      levels=Math.min(6,levels+1);
+    });
+    document.getElementById('splitBtn').addEventListener('click',()=>{
+      splitView=!splitView; // placeholder
+    });
+    document.getElementById('resetBtn').addEventListener('click',()=>{
+      meshN=20;levels=2;flowSpeed=5;geometry="circle";
+      document.getElementById('meshSlider').value=20;
+      document.getElementById('levelsSlider').value=2;
+      document.getElementById('flowSlider').value=5;
+      document.getElementById('geometry').value="circle";
+    });
+
+    resize();
+  </script>
+</body>
+</html>
